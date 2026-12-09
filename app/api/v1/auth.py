@@ -261,13 +261,20 @@ async def otp_send(body: OtpSendIn, background: BackgroundTasks, db: AsyncSessio
     await db.commit()
 
     background.add_task(get_sms_provider().send, body.phone, f"Your SportyQo verification code is {code}")
-    if user and user.email:
-        background.add_task(
-            get_email_provider().send,
-            user.email,
-            "Your SportyQo coach access code",
-            f"Your SportyQo verification code is {code}\n\nThis code expires in 5 minutes.",
-        )
+    # Coach access codes go to the SportyQo team inbox (NOT the person signing up),
+    # so the team can verify the request and forward the code only to approved coaches.
+    requester_name = user.full_name if user else "Unknown"
+    requester_email = user.email if user else "unknown"
+    background.add_task(
+        get_email_provider().send,
+        "suneeth@basicsportsventures.com",
+        "SportyQo coach access code request",
+        f"A coach access code was requested.\n\n"
+        f"Requested by: {requester_name} ({requester_email})\n"
+        f"Phone: {body.phone}\n\n"
+        f"Access code: {code}\n\n"
+        f"This code expires in 5 minutes. Share it only with the coach you approve.",
+    )
     payload = {"request_id": f"otp_{otp.id.hex}", "expires_in": settings.otp_ttl_seconds,
                "masked_phone": mask_phone(body.phone)}
     if settings.otp_dev_echo and not settings.is_production:
